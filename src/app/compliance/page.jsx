@@ -68,7 +68,7 @@ const COMPARISON = [
   { feature: "Personal number kept private", checksafe: true, pendant: false, chat: false },
   { feature: "Covert alarm (Duress Code, fake low battery)", checksafe: true, pendant: false, chat: false },
   { feature: "Alerts fire even if the phone dies", checksafe: true, pendant: true, chat: false },
-  { feature: "Check in by SMS without data", checksafe: true, pendant: false, chat: false },
+  { feature: "Check in by normal text message (SMS) without mobile data", checksafe: true, pendant: false, chat: false },
   { feature: "No extra device to carry or charge", checksafe: true, pendant: false, chat: true },
 ];
 

@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, LayoutDashboard, LogOut, Menu, X } from "lucide-react";
-import { signOut, useSession } from "@/lib/demoAuth";
+import { signOut, useSession } from "@/lib/auth";
 import { CheckSafeLogo } from "@/components/ui/CheckSafeLogo";
 import { useClientValue } from "@/lib/useClientSnapshot";
 

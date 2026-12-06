@@ -5,6 +5,8 @@ import { CheckSafeLogo } from "@/components/ui/CheckSafeLogo";
 import { useToast } from "@/components/ui/ToastProvider";
 import { AppHeader, SectionLabel, Sheet, SheetHeader } from "@/components/ui/AppShell";
 import { DEFAULT_APP_SETTINGS } from "@/lib/types";
+import { signIn, signOut } from "@/lib/auth";
+import { apiPost } from "@/lib/api";
 
 const MOCK_COUNTS = { core: 0, pro: 0, elite: 0, hibernation: 0, agencySeats: 0 };
 
@@ -48,12 +50,28 @@ function OwnerGate({ onAuthed }) {
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
+  // Real Supabase sign-in, then the server decides whether this account is an owner
+  // (ADMIN_EMAILS is server-only). Both steps must pass before the panel renders.
   async function handleSubmit(e) {
     e.preventDefault();
+    setError("");
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 700));
-    onAuthed();
+    try {
+      const result = await signIn(email, password);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      await apiPost("/api/admin/session");
+      onAuthed();
+    } catch (err) {
+      await signOut();
+      setError(err.message || "This account doesn't have owner access.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -107,6 +125,11 @@ function OwnerGate({ onAuthed }) {
               </button>
             </div>
           </div>
+          {error ? (
+            <p role="alert" className="text-xs font-semibold text-red-600 bg-red-50 border border-red-100 rounded-xl px-3 py-2.5">
+              {error}
+            </p>
+          ) : null}
           <button
             type="submit"
             disabled={loading}
@@ -382,9 +405,11 @@ export default function OwnerAdminPage() {
         <div className="space-y-2">
           <button
             type="button"
-            onClick={() => {
+            onClick={async () => {
               setShowSignOutModal(false);
               setAuthed(false);
+              // End the Supabase session too, or the next visit would still hold a valid token.
+              await signOut();
               showToast("Signed out of owner admin.", "info");
             }}
             className="cs-press w-full min-h-[52px] rounded-full bg-[#0B2545] hover:bg-[#123461] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"

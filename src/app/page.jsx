@@ -113,8 +113,8 @@ const PLAN_FEATURES = [
   "Two-stage alerts with 5-minute grace",
   "Silent Duress Code",
   "One-tap SOS link, no login",
-  "SMS check-in when data drops",
-  "Trusted client vault, £0 repeats",
+  "Check in by normal text message (SMS) when mobile data drops",
+  "Trusted client vault, repeat sessions use no ID check credits",
 ];
 
 const FAQS = [
@@ -342,7 +342,7 @@ function Protocol() {
               <Zap className="w-5 h-5" />
             </span>
             <p className="text-base sm:text-lg leading-snug">
-              <strong className="font-semibold">Duress Code or SOS skips the wait.</strong>{" "}
+              <strong className="font-semibold">Duress Code (your secret emergency PIN) or SOS skips the wait.</strong>{" "}
               <span className="text-slate-300">Your contact is alerted instantly, at any moment of a session.</span>
             </p>
           </div>
@@ -351,7 +351,7 @@ function Protocol() {
             {[
               [Cloud, "Runs in the cloud, not on your phone"],
               [RotateCw, "Every alert logged, failed texts retried"],
-              [MessageSquare, "Check in by plain SMS when data drops"],
+              [MessageSquare, "Check in by normal text message (SMS) when mobile data drops"],
             ].map(([Icon, text]) => (
               <li key={text} className="mk-reveal flex items-center gap-3">
                 <Icon className="w-5 h-5 text-[#00E08C] shrink-0" />
@@ -443,7 +443,7 @@ function Safeguards() {
               <p className="w-fit px-4 py-2 rounded-2xl rounded-bl-md bg-slate-100 text-slate-700 text-xs">Alert sent to your contact.</p>
             </div>
           </Bento>
-          <Bento className="md:col-span-2" title="Trusted client vault" body="Verified clients rebook at £0. Reported clients are flagged for every worker, by anonymous fingerprint.">
+          <Bento className="md:col-span-2" title="Trusted client vault" body="Verified clients rebook without using an ID check credit. Reported clients are flagged for every worker, by anonymous fingerprint.">
             <div className="w-full max-w-[230px] space-y-2">
               {[
                 ["J.M.", "Verified", "bg-emerald-100 text-emerald-800"],

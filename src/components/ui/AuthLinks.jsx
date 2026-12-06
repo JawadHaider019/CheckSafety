@@ -1,7 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { isLoggedIn } from "@/lib/demoAuth";
+import { isLoggedIn } from "@/lib/auth";
 
 const AUTH_PATHS = ["/login", "/signup"];
 

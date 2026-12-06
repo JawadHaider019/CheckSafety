@@ -38,7 +38,12 @@ import { DEFAULT_APP_SETTINGS } from "@/lib/types";
 import { COUNTRY_LIST, SUPPORTED_COUNTRIES, COUNTRY_FLAGS } from "@/lib/countries";
 import { useClientValue } from "@/lib/useClientSnapshot";
 import { RequireAuth } from "@/components/ui/RequireAuth";
-import { signOut } from "@/lib/demoAuth";
+import { AUTH_MODE, signOut } from "@/lib/auth";
+import { apiPost, loadDashboard, loadSession, toSessionView as toSessionViewFromApi } from "@/lib/api";
+
+// Real accounts when Supabase is configured; otherwise the dashboard runs on demo data (previews without keys).
+const LIVE = AUTH_MODE === "supabase";
+const TIER_TO_PLAN = { 1: "core", 2: "pro", 3: "elite" };
 
 function readGreeting() {
   const h = new Date().getHours();
@@ -227,10 +232,13 @@ function WorkerDashboard() {
   const [planChoice, setPlanChoice] = useState(ACCOUNT.plan);
   const [seatChoice, setSeatChoice] = useState(MIN_TEAM_SEATS);
   const [changingPlan, setChangingPlan] = useState(false);
-  const [tokens, setTokens] = useState(3);
-  const [proxyNumbers, setProxyNumbers] = useState(INITIAL_PROXY_NUMBERS);
-  const [selectedProxy, setSelectedProxy] = useState(INITIAL_PROXY_NUMBERS[0].Twilio_Number);
-  const [vault, setVault] = useState(INITIAL_VAULT);
+  const [tokens, setTokens] = useState(LIVE ? 0 : 3);
+  const [proxyNumbers, setProxyNumbers] = useState(LIVE ? [] : INITIAL_PROXY_NUMBERS);
+  const [selectedProxy, setSelectedProxy] = useState(LIVE ? "" : INITIAL_PROXY_NUMBERS[0].Twilio_Number);
+  const [vault, setVault] = useState(LIVE ? [] : INITIAL_VAULT);
+  const [sessionId, setSessionId] = useState(null);
+  const [sosLink, setSosLink] = useState("");
+  const [creatingSosLink, setCreatingSosLink] = useState(false);
 
   const [selectedClientId, setSelectedClientId] = useState("");
   const [address, setAddress] = useState("");
@@ -261,7 +269,7 @@ function WorkerDashboard() {
   const [reportTarget, setReportTarget] = useState(null);
   const [reportCategory, setReportCategory] = useState(REPORT_CATEGORIES[0]);
   const [reportConfirmStep, setReportConfirmStep] = useState(false);
-  const [undoTimers, setUndoTimers] = useState({ "tok-2": { secondsLeft: 540, previousStatus: "ACTIVE" } });
+  const [undoTimers, setUndoTimers] = useState(LIVE ? {} : { "tok-2": { secondsLeft: 540, previousStatus: "ACTIVE" } });
 
   const [repeatTarget, setRepeatTarget] = useState(null);
   const [repeatPhone, setRepeatPhone] = useState("");
@@ -369,6 +377,78 @@ function WorkerDashboard() {
     return () => observer.disconnect();
   }, []);
 
+  // ---------------------------------------------------------------- live mode: server is the source of truth
+
+  function applyServerSession(s) {
+    if (!s) return;
+    const now = Date.now();
+    setSessionId(s.id);
+    setTotalSessionSecs((s.durationMins ?? 60) * 60);
+    setSessionEndsAt(new Date(s.timerEndsAt));
+    if (s.status === "RUNNING" && s.stage1SentAt) {
+      setSessionState("GRACE");
+      setGraceLeft(Math.max(0, Math.round((Date.parse(s.graceEndsAt) - now) / 1000)));
+    } else if (s.status === "RUNNING") {
+      setSessionState("RUNNING");
+      setSecondsLeft(Math.max(0, Math.round((Date.parse(s.timerEndsAt) - now) / 1000)));
+    } else if (s.status === "Expired Crisis") {
+      setSessionState("Expired Crisis");
+      setAlertSentAt((prev) => prev ?? new Date());
+    } else {
+      // Closed Safely and DURESS look identical on screen (silent duress).
+      setSessionState("Closed Safely");
+    }
+  }
+
+  useEffect(() => {
+    if (!LIVE) return;
+    let cancelled = false;
+    loadDashboard()
+      .then((d) => {
+        if (cancelled || !d) return;
+        if (d.user) {
+          setTokens(d.user.Available_Verification_Tokens);
+          setBillingStatus(d.user.Account_Billing_Status);
+          setCountry(d.user.Country_Code);
+          setNewClientPhoneCountry(d.user.Country_Code);
+          setRepeatPhoneCountry(d.user.Country_Code);
+          const plan = TIER_TO_PLAN[d.user.Current_Subscription_Tier];
+          if (plan) setCurrentPlan(plan);
+        }
+        setProxyNumbers(d.numbers);
+        setSelectedProxy(d.numbers.find((n) => n.Status === "ACTIVE")?.Twilio_Number ?? "");
+        setVault(d.clients.map((c) => ({ ...c, reportLocked: false })));
+        if (d.session) applyServerSession(d.session);
+      })
+      .catch((err) => !cancelled && showToast(err.message, "error"));
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // While a session is live, re-sync with the server every 15 s (it may have been closed by SMS, or escalated).
+  useEffect(() => {
+    if (!LIVE || !sessionId || (sessionState !== "RUNNING" && sessionState !== "GRACE")) return;
+    const id = setInterval(() => {
+      loadSession(sessionId).then(applyServerSession).catch(() => {});
+    }, 15_000);
+    return () => clearInterval(id);
+  }, [sessionId, sessionState]);
+
+  async function handleCreateSosLink() {
+    setCreatingSosLink(true);
+    try {
+      const { url } = await apiPost("/api/sos-link");
+      setSosLink(url);
+      showToast("Your private SOS link is ready. Save it to your home screen.", "success");
+    } catch (err) {
+      showToast(err.message, "error");
+    } finally {
+      setCreatingSosLink(false);
+    }
+  }
+
   function selectPresetDuration(mins) {
     setDurationMins(mins);
   }
@@ -442,6 +522,30 @@ function WorkerDashboard() {
       return;
     }
     setStartingSession(true);
+    if (LIVE) {
+      try {
+        const proxy = proxyNumbers.find((n) => n.Twilio_Number === selectedProxy && n.Status === "ACTIVE");
+        const { session } = await apiPost("/api/sessions", {
+          address: address.trim(),
+          durationMins,
+          safeCode,
+          duressCode,
+          proxyNumberId: proxy?.id ?? null,
+          clientId: selectedClientId || null,
+        });
+        applyServerSession(toSessionViewFromApi(session));
+        // The codes now live only as hashes on the server; don't keep them in the page.
+        setSafeCode("");
+        setDuressCode("");
+        showToast(proxy ? `Safety timer running · masked line ${proxy.Twilio_Number}` : "Safety timer running.", "success");
+        timerSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        setStartingSession(false);
+      }
+      return;
+    }
     await new Promise((r) => setTimeout(r, 700));
     const secs = durationMins * 60;
     setTotalSessionSecs(secs);
@@ -453,7 +557,17 @@ function WorkerDashboard() {
     timerSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  function handleExtend15() {
+  async function handleExtend15() {
+    if (LIVE) {
+      try {
+        const { session } = await apiPost(`/api/sessions/${sessionId}/extend`);
+        applyServerSession(toSessionViewFromApi(session));
+        showToast("Timer extended by 15 minutes.", "info");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+      return;
+    }
     const maxSecs = 240 * 60;
     const next = Math.min(secondsLeft + 15 * 60, maxSecs);
     setSecondsLeft(next);
@@ -467,6 +581,27 @@ function WorkerDashboard() {
     const entered = codeInput.trim();
     if (!entered) return;
     setCheckingCode(true);
+    if (LIVE) {
+      try {
+        const { closed } = await apiPost(`/api/sessions/${sessionId}/code`, { code: entered });
+        setCodeInput("");
+        if (closed) {
+          // Same screen for a Safe Code and a Duress Code (silent duress).
+          setSessionState("Closed Safely");
+          showToast("Session closed safely.", "success");
+        } else {
+          setCodeError(true);
+          setTimeout(() => setCodeError(false), 400);
+          showToast("Code not recognised. Try again.", "error");
+        }
+      } catch (err) {
+        showToast(err.message, "error");
+        loadSession(sessionId).then(applyServerSession).catch(() => {});
+      } finally {
+        setCheckingCode(false);
+      }
+      return;
+    }
     await new Promise((r) => setTimeout(r, 450));
     setCheckingCode(false);
     if (entered === duressCode.trim()) {
@@ -488,6 +623,7 @@ function WorkerDashboard() {
   }
 
   function resetSession() {
+    setSessionId(null);
     setSessionState("IDLE");
     setSecondsLeft(0);
     setGraceLeft(GRACE_WINDOW_SECS);
@@ -566,7 +702,7 @@ function WorkerDashboard() {
     setRepeatTarget(null);
     setRepeatPhone("");
     jumpToTab("timer");
-    showToast("Number matched (£0). Ready to start a masked session.", "success");
+    showToast("Number matched. No ID check credit used. Ready to start a masked session.", "success");
   }
 
   function openReportModal(client) {
@@ -677,7 +813,7 @@ function WorkerDashboard() {
           <Smartphone className="w-4 h-4" />
         </button>
         <Link
-          href="/sos/demo-sos-token"
+          href={LIVE ? "/sos/app" : "/sos/demo-sos-token"}
           className="cs-press h-9 px-3.5 rounded-full bg-[#DC2626] hover:bg-red-700 text-white text-xs font-extrabold tracking-wide flex items-center shadow-[0_6px_16px_-6px_rgba(220,38,38,0.7)]"
         >
           SOS
@@ -1107,7 +1243,7 @@ function WorkerDashboard() {
           <h2 className="text-2xl font-extrabold text-[#0B2545] tracking-tight">Trusted Client Vault</h2>
           <p className="text-xs text-slate-500 mt-1 flex items-center gap-1.5">
             <Fingerprint className="w-3.5 h-3.5 text-emerald-700" />
-            Encrypted fingerprints only · verified clients repeat at £0
+            Encrypted fingerprints only · verified clients repeat with no ID check credit
           </p>
 
           {vault.length === 0 ? (
@@ -1161,7 +1297,7 @@ function WorkerDashboard() {
 
                     {isFlagged && (
                       <div className="mt-3 p-3 rounded-2xl bg-white border border-red-200 text-[11px] text-red-900 leading-snug">
-                        <strong className="font-bold block">FLAGGED / HIGH RISK · £0 repeat disabled</strong>
+                        <strong className="font-bold block">FLAGGED / HIGH RISK · repeat sessions disabled</strong>
                         Reported for <em>{client.reportCategory || "Safety / Conduct Breach"}</em>.
                       </div>
                     )}
@@ -1201,7 +1337,7 @@ function WorkerDashboard() {
                         className="cs-press min-h-[44px] px-2 rounded-full bg-white border border-slate-200 hover:border-slate-300 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-bold text-[#0B2545] inline-flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
-                        Repeat (£0)
+                        Repeat (no credit used)
                       </button>
                       {client.reportLocked ? (
                         <span className="min-h-[44px] px-2 rounded-full bg-slate-100 text-xs font-semibold text-slate-400 inline-flex items-center justify-center gap-1.5">
@@ -1371,8 +1507,8 @@ function WorkerDashboard() {
         />
         <ol className="space-y-2.5">
           {[
-            ["iPhone (Safari)", "Open your SOS page, tap Share, then Add to Home Screen."],
-            ["Android (Chrome)", "Open your SOS page, tap ⋮, then Add to Home screen."],
+            ["iPhone (Safari)", "Open your SOS page and follow the Add to Home Screen steps shown on it: tap Share, then Add to Home Screen."],
+            ["Android (Chrome)", "Open your SOS page and tap the Add to Home Screen button on it."],
           ].map(([title, body], i) => (
             <li key={title} className="flex gap-3 p-3.5 rounded-2xl bg-[#F9FAFB] border border-slate-100">
               <span className="w-7 h-7 rounded-full bg-[#0B2545] text-[#00E08C] text-xs font-black flex items-center justify-center shrink-0">
@@ -1385,12 +1521,52 @@ function WorkerDashboard() {
             </li>
           ))}
         </ol>
-        <Link
-          href="/sos/demo-sos-token"
-          className="cs-press mt-5 w-full min-h-[52px] rounded-full bg-[#DC2626] hover:bg-red-700 text-white font-bold text-sm flex items-center justify-center"
-        >
-          Open my private SOS page
-        </Link>
+        {LIVE && !sosLink ? (
+          <>
+            <p className="mt-4 text-xs text-slate-500 leading-relaxed">
+              Your link is private: anyone who has it can raise an alert for you. Creating a new link turns the old one off.
+            </p>
+            <button
+              type="button"
+              onClick={handleCreateSosLink}
+              disabled={creatingSosLink}
+              className="cs-press mt-4 w-full min-h-[52px] rounded-full bg-[#DC2626] hover:bg-red-700 disabled:opacity-60 text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {creatingSosLink && <Loader2 className="w-4 h-4 animate-spin" />}
+              Create my private SOS link
+            </button>
+          </>
+        ) : LIVE ? (
+          <>
+            <p className="mt-4 text-xs text-slate-500 leading-relaxed">
+              This link is shown once. Open it now and add it to your home screen.
+            </p>
+            <div className="mt-2 flex items-center gap-2 p-3 rounded-2xl bg-[#F9FAFB] border border-slate-200 min-w-0">
+              <span className="flex-1 min-w-0 truncate text-xs font-mono text-[#0B2545]">{sosLink}</span>
+              <button
+                type="button"
+                onClick={() => navigator.clipboard?.writeText(sosLink).then(() => showToast("Link copied.", "success"))}
+                aria-label="Copy SOS link"
+                className="cs-press p-2 rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer shrink-0"
+              >
+                <Copy className="w-4 h-4" />
+              </button>
+            </div>
+            <a
+              href={sosLink}
+              className="cs-press mt-4 w-full min-h-[52px] rounded-full bg-[#DC2626] hover:bg-red-700 text-white font-bold text-sm flex items-center justify-center"
+            >
+              Open my private SOS page
+            </a>
+          </>
+        ) : (
+          <Link
+            href="/sos/demo-sos-token"
+            className="cs-press mt-5 w-full min-h-[52px] rounded-full bg-[#DC2626] hover:bg-red-700 text-white font-bold text-sm flex items-center justify-center"
+          >
+            Open my private SOS page
+          </Link>
+        )}
       </Sheet>
 
       {/* Generate client ID link */}
@@ -1471,7 +1647,7 @@ function WorkerDashboard() {
       <Sheet open={!!repeatTarget} onClose={() => setRepeatTarget(null)} labelledBy="repeat-title">
         <SheetHeader
           id="repeat-title"
-          eyebrow="Repeat session · £0"
+          eyebrow="Repeat session · no credit used"
           title={repeatTarget?.Client_Alias_Name || ""}
           subtitle="Re-enter the client's mobile. It must match the stored fingerprint, or a fresh ID check is needed."
           icon={RotateCcw}
@@ -1544,7 +1720,7 @@ function WorkerDashboard() {
                   Category: <strong>{reportCategory}</strong>
                 </p>
                 <p className="pt-2 border-t border-red-200 leading-relaxed text-red-900/90">
-                  The client is marked <strong>FLAGGED / HIGH RISK</strong> and £0 repeats are disabled. You can undo for{" "}
+                  The client is marked <strong>FLAGGED / HIGH RISK</strong> and repeat sessions are disabled. You can undo for{" "}
                   <strong>10 minutes</strong>; after that the report is permanently locked.
                 </p>
               </div>

@@ -1,12 +1,16 @@
 "use client";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Loader2, Phone, MapPin, Lock, ArrowLeft, Share2 } from "lucide-react";
 import { useClientValue } from "@/lib/useClientSnapshot";
-import { useIsLoggedIn } from "@/lib/demoAuth";
+import { useParams } from "next/navigation";
+import { AUTH_MODE, useIsLoggedIn } from "@/lib/auth";
+import { apiPost, loadMyCountry } from "@/lib/api";
+import { emergencyFor } from "@/lib/countries";
 import { CheckSafeLogo } from "@/components/ui/CheckSafeLogo";
+import { AddToHomeScreen } from "@/components/ui/AddToHomeScreen";
 
-const EMERGENCY_NUMBER = "999";
+const FALLBACK_EMERGENCY = emergencyFor("GB");
 
 const timeFmt = (d) => d?.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const subscribeClock = (cb) => {
@@ -15,12 +19,30 @@ const subscribeClock = (cb) => {
 };
 const readClock = () => timeFmt(new Date());
 
-export default function SosClient() {
+export default function SosClient({ emergency }) {
   const [status, setStatus] = useState("READY");
   const [sentAt, setSentAt] = useState(null);
   const [shareCopied, setShareCopied] = useState(false);
+  const [sendError, setSendError] = useState("");
   const clock = useClientValue(readClock, "", subscribeClock);
   const loggedIn = useIsLoggedIn();
+  const { token } = useParams();
+  // Resolved on the server from the private token in the link. "/sos/app" carries no token, so a
+  // signed-in worker reads their own country below rather than being shown 999 by default.
+  const [emg, setEmg] = useState(emergency ?? FALLBACK_EMERGENCY);
+
+  useEffect(() => {
+    if (token !== "app" || AUTH_MODE !== "supabase") return;
+    let alive = true;
+    loadMyCountry()
+      .then((code) => {
+        if (alive && code) setEmg(emergencyFor(code));
+      })
+      .catch(() => {}); // the fallback number is already on screen
+    return () => {
+      alive = false;
+    };
+  }, [token]);
 
   async function handleShare() {
     const url = typeof window !== "undefined" ? window.location.href : "";
@@ -39,7 +61,21 @@ export default function SosClient() {
     if (status !== "READY") return;
     navigator.vibrate?.(60);
     setStatus("SENDING");
-    await new Promise((r) => setTimeout(r, 900));
+    setSendError("");
+    if (AUTH_MODE === "supabase") {
+      try {
+        // "/sos/app" is the in-app button (signed in); any other path is the worker's private no-login link.
+        if (token === "app") await apiPost("/api/sos");
+        else await apiPost(`/api/sos/${encodeURIComponent(token)}`, {}, { auth: false });
+      } catch (err) {
+        setStatus("READY");
+        setSendError(`${err.message} If you are in danger, call ${emg.number} now.`);
+        navigator.vibrate?.([200, 100, 200]);
+        return;
+      }
+    } else {
+      await new Promise((r) => setTimeout(r, 900));
+    }
     setSentAt(new Date());
     setStatus("SENT");
     navigator.vibrate?.([80, 60, 80]);
@@ -102,11 +138,11 @@ export default function SosClient() {
             </div>
 
             <a
-              href={`tel:${EMERGENCY_NUMBER}`}
+              href={`tel:${emg.dial}`}
               className="cs-rise cs-d5 cs-press mt-6 w-full min-h-[56px] rounded-full bg-white text-[#07182E] font-extrabold text-base flex items-center justify-center gap-2"
             >
               <Phone className="w-5 h-5 text-[#DC2626]" />
-              Call {EMERGENCY_NUMBER}
+              Call {emg.number}
             </a>
             <p className="cs-rise cs-d6 mt-3 text-[11px] text-slate-500">If you are in immediate danger, call the emergency services.</p>
           </div>
@@ -144,18 +180,33 @@ export default function SosClient() {
               </button>
             </div>
 
+            {sendError && (
+              <div role="alert" className="mb-4 w-full rounded-2xl bg-[#DC2626]/15 border border-[#DC2626]/40 p-3.5 text-left">
+                <p className="text-sm font-semibold text-red-100 leading-snug">Alert not sent. {sendError}</p>
+                <a
+                  href={`tel:${emg.dial}`}
+                  className="cs-press mt-3 w-full min-h-[48px] rounded-full bg-white text-[#07182E] font-extrabold text-sm flex items-center justify-center gap-2"
+                >
+                  <Phone className="w-4 h-4 text-[#DC2626]" />
+                  Call {emg.number}
+                </a>
+              </div>
+            )}
             <p className="cs-rise cs-d3 text-xs text-slate-400 leading-relaxed max-w-[280px]">
               Sends an emergency SMS with your appointment address immediately. No login needed.
             </p>
 
-            <button
-              type="button"
-              onClick={handleShare}
-              className="cs-rise cs-d4 cs-press mt-5 flex items-center gap-2 px-4 py-2.5 rounded-full bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 text-xs font-semibold text-slate-300 transition cursor-pointer"
-            >
-              <Share2 className="w-3.5 h-3.5" />
-              {shareCopied ? "Link copied!" : "Save / Share link"}
-            </button>
+            <div className="cs-rise cs-d4 mt-5 flex flex-col items-center gap-3">
+              <button
+                type="button"
+                onClick={handleShare}
+                className="cs-press flex items-center gap-2 px-4 py-2.5 rounded-full bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 text-xs font-semibold text-slate-300 transition cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                {shareCopied ? "Link copied!" : "Save / Share link"}
+              </button>
+              <AddToHomeScreen />
+            </div>
           </div>
         )}
       </main>

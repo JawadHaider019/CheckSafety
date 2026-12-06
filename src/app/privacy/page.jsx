@@ -22,7 +22,7 @@ const RETENTION = [
   ["Client ID photos, selfies and names", "Deleted through Veriff within 60 seconds of the check", "Data minimisation"],
   ["Client phone number (encrypted)", "Deleted when a session closes safely; kept 30 days after an alert, then deleted", "Masked calls and incident follow-up"],
   ["Call and SMS logs (Twilio)", "Deleted on the same schedule as the client phone number", "Data minimisation"],
-  ["Client fingerprint and check result", "While the client is in your Trusted Client Vault", "£0 repeat sessions"],
+  ["Client fingerprint and check result", "While the client is in your Trusted Client Vault", "Repeat sessions without a new ID check"],
   ["Red-flag reports (anonymous fingerprint)", "Severe safety and non-payment reports are kept permanently", "Protecting other workers"],
   ["Alert and SMS delivery logs", "3 years", "Health and safety records"],
   ["Worker account and billing data", "Length of subscription plus 6 years", "Tax and accounting law"],

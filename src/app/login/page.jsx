@@ -2,10 +2,11 @@
 import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Loader2, Eye, EyeOff, ArrowRight, AlertCircle, KeyRound } from "lucide-react";
+import { Loader2, Eye, EyeOff, ArrowRight, AlertCircle, KeyRound, MailCheck } from "lucide-react";
 import { useToast } from "@/components/ui/ToastProvider";
 import { AuthShell, PrimaryButton } from "@/components/ui/AuthShell";
-import { DEMO_USER, safeNext, signIn, useSession } from "@/lib/demoAuth";
+import { AUTH_MODE, DEMO_USER, safeNext, signIn } from "@/lib/auth";
+
 export default function LoginPage() {
   return (
     <Suspense fallback={null}>
@@ -23,17 +24,18 @@ function LoginForm() {
   const [shake, setShake] = useState(false);
   const { showToast } = useToast();
   const router = useRouter();
-  const session = useSession();
-  const next = safeNext(useSearchParams().get("next"));
+  const params = useSearchParams();
+  const next = safeNext(params.get("next"));
+  const justConfirmed = params.get("confirmed") === "1";
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError("");
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 500));
-    if (!signIn(email, password)) {
+    const result = await signIn(email, password);
+    if (!result.ok) {
       setLoading(false);
-      setError("That email and password don't match an account.");
+      setError(result.error);
       setShake(true);
       setTimeout(() => setShake(false), 400);
       return;
@@ -56,13 +58,21 @@ function LoginForm() {
         </>
       }
     >
-      <div className="mb-5 flex items-start gap-3 p-3.5 rounded-2xl bg-[#F8F7F5] border border-slate-200 text-xs text-slate-600">
-        <KeyRound className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
-        <p>
-          Demo account: <strong className="font-mono text-[#0B2545]">{DEMO_USER.email}</strong> · password{" "}
-          <strong className="font-mono text-[#0B2545]">{DEMO_USER.password}</strong>
-        </p>
-      </div>
+      {justConfirmed && (
+        <div role="status" className="mb-5 flex items-start gap-3 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+          <MailCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+          <p>Your email is confirmed. Sign in to open your safety console.</p>
+        </div>
+      )}
+      {AUTH_MODE === "demo" && (
+        <div className="mb-5 flex items-start gap-3 p-3.5 rounded-2xl bg-[#F8F7F5] border border-slate-200 text-xs text-slate-600">
+          <KeyRound className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+          <p>
+            Demo account: <strong className="font-mono text-[#0B2545]">{DEMO_USER.email}</strong> · password{" "}
+            <strong className="font-mono text-[#0B2545]">{DEMO_USER.password}</strong>
+          </p>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className={`space-y-4 ${shake ? "cs-shake" : ""}`} noValidate>
         <div>

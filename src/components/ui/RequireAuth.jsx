@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
-import { useSession } from "@/lib/demoAuth";
+import { useSession } from "@/lib/auth";
 
 export function RequireAuth({ children }) {
   const { status } = useSession();

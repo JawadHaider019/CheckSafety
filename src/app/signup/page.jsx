@@ -2,10 +2,11 @@
 import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Loader2, Users, ArrowRight, Eye, EyeOff, Minus, Plus } from "lucide-react";
+import { Loader2, Users, ArrowRight, Eye, EyeOff, Minus, Plus, MailCheck } from "lucide-react";
 import { COUNTRY_LIST, SUPPORTED_COUNTRIES, COUNTRY_FLAGS } from "@/lib/countries";
 import { DEFAULT_APP_SETTINGS } from "@/lib/types";
-import { startSession } from "@/lib/demoAuth";
+import { signUp } from "@/lib/auth";
+import { toE164 } from "@/lib/phone";
 import { useToast } from "@/components/ui/ToastProvider";
 import { AuthShell, PrimaryButton } from "@/components/ui/AuthShell";
 
@@ -80,6 +81,7 @@ function SignupForm() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [confirmSentTo, setConfirmSentTo] = useState("");
   const { showToast } = useToast();
   const router = useRouter();
   const settings = DEFAULT_APP_SETTINGS;
@@ -121,11 +123,58 @@ function SignupForm() {
       showToast("Password must be at least 8 characters.", "error");
       return;
     }
+    const mobileE164 = toE164(mobile, mobileCountry);
+    const emergencyE164 = toE164(emergencyContact, emergencyCountry);
+    if (!mobileE164) {
+      showToast("Enter a valid mobile number.", "error");
+      return;
+    }
+    if (!emergencyE164) {
+      showToast("Enter a valid mobile number for your emergency contact.", "error");
+      return;
+    }
+    if (mobileE164 === emergencyE164) {
+      showToast("Your emergency contact needs a different number from yours.", "error");
+      return;
+    }
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 700));
-    startSession(email);
-    showToast("Account created. Check your inbox to confirm your email.", "success");
+    const result = await signUp({
+      email,
+      password,
+      mobile: mobileE164,
+      emergencyContact: emergencyE164,
+      countryCode: country,
+    });
+    setLoading(false);
+    if (!result.ok) {
+      showToast(result.error, "error");
+      return;
+    }
+    if (result.needsConfirmation) {
+      setConfirmSentTo(email.trim());
+      return;
+    }
+    showToast("Account created.", "success");
     router.push("/dashboard");
+  }
+
+  if (confirmSentTo) {
+    return (
+      <AuthShell eyebrow="Create worker account" title="Check your inbox">
+        <div className="text-center">
+          <div className="cs-pop mx-auto w-16 h-16 rounded-3xl bg-emerald-50 border border-emerald-200 flex items-center justify-center">
+            <MailCheck className="w-7 h-7 text-[#16A34A]" />
+          </div>
+          <p className="cs-rise cs-d2 mt-5 text-sm text-slate-600 leading-relaxed">
+            We sent a confirmation link to <strong className="text-[#0B2545] break-all">{confirmSentTo}</strong>. Open it on
+            this device to activate your account, then sign in.
+          </p>
+          <Link href="/login" className="cs-rise cs-d3 mt-5 inline-block text-xs font-semibold text-slate-500 hover:text-[#0B2545] transition">
+            Go to sign in
+          </Link>
+        </div>
+      </AuthShell>
+    );
   }
 
   return (

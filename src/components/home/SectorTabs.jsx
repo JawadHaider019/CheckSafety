@@ -78,7 +78,7 @@ const SECTORS = [
     body: "Basements, plant rooms and rural sites rarely have data. Your timer runs in the cloud, and a basic text message is enough to check in or call for help.",
     points: [
       { icon: MessageSquare, text: "Text your Safe Code or “SOS” with no data needed" },
-      { icon: RotateCcw, text: "Verified repeat clients rebook at £0" },
+      { icon: RotateCcw, text: "Verified repeat clients rebook without using an ID check credit" },
       { icon: Flag, text: "New clients checked against reported red flags" },
     ],
     image: "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=1200&q=70",

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Loader2, ArrowLeft, ArrowRight, MailCheck } from "lucide-react";
 import { useToast } from "@/components/ui/ToastProvider";
 import { AuthShell, PrimaryButton } from "@/components/ui/AuthShell";
+import { requestPasswordReset } from "@/lib/auth";
 
 export default function ResetPasswordPage() {
   const [email, setEmail] = useState("");
@@ -14,10 +15,13 @@ export default function ResetPasswordPage() {
   async function handleSubmit(e) {
     e.preventDefault();
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 600));
+    const result = await requestPasswordReset(email);
     setLoading(false);
+    if (!result.ok) {
+      showToast(result.error, "error");
+      return;
+    }
     setSent(true);
-    showToast("Password reset link sent.", "success");
   }
 
   return (

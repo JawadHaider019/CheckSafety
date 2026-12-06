@@ -104,3 +104,17 @@ export const COUNTRY_LIST = [
   SUPPORTED_COUNTRIES.NZ,
   SUPPORTED_COUNTRIES.DE,
 ];
+
+/**
+ * Emergency number and instruction for a country, in the shape the SOS page renders.
+ * `number` is the display form ("999 / 112"); `dial` is the single number a tel: link can call.
+ */
+export function emergencyFor(countryCode) {
+  const c = SUPPORTED_COUNTRIES[countryCode] || SUPPORTED_COUNTRIES.GB;
+  return {
+    countryCode: c.code,
+    number: c.emergencyNumber,
+    dial: String(c.emergencyNumber).split("/")[0].trim(),
+    instruction: c.emergencyInstruction,
+  };
+}
