@@ -155,15 +155,16 @@ create index alert_twilio_sid_idx on public."Alert_Log" ("Twilio_SID");
 
 -- ---------------------------------------------------------------------------
 -- Table 7: App_Settings (single row, edited from the Owner Admin Panel)
+-- All subscription, top-up and Hibernation prices are tax exclusive (Paddle Milestone 4).
 -- ---------------------------------------------------------------------------
 create table public."App_Settings" (
   "id"                      integer primary key default 1 check ("id" = 1),
   "core_price_gbp"          numeric(10, 2) not null default 29,
   "pro_price_gbp"           numeric(10, 2) not null default 59,
   "elite_price_gbp"         numeric(10, 2) not null default 119,
-  "topup_5_price_gbp"       numeric(10, 2) not null default 9.99,
-  "topup_15_price_gbp"      numeric(10, 2) not null default 24.99,
-  "topup_50_price_gbp"      numeric(10, 2) not null default 59.99,
+  "topup_5_price_gbp"       numeric(10, 2) not null default 16.99,
+  "topup_15_price_gbp"      numeric(10, 2) not null default 49.99,
+  "topup_50_price_gbp"      numeric(10, 2) not null default 164.99,
   "hibernation_1_price_gbp" numeric(10, 2) not null default 7,
   "hibernation_2_price_gbp" numeric(10, 2) not null default 12,
   "hibernation_5_price_gbp" numeric(10, 2) not null default 22,

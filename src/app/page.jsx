@@ -5,6 +5,7 @@ import {
   BadgeCheck,
   Link2,
   PhoneOff,
+  Phone,
   MessageSquare,
   Zap,
   Cloud,
@@ -26,7 +27,7 @@ import { ClassicHero } from "@/components/home/ClassicHero";
 import { SectorTabs } from "@/components/home/SectorTabs";
 import { GetStartedForm } from "@/components/home/GetStartedForm";
 import { ProtocolTimeline } from "@/components/home/ProtocolTimeline";
-import { DEFAULT_APP_SETTINGS } from "@/lib/types";
+import { DEFAULT_APP_SETTINGS, PLAN_ALLOWANCES, HIBERNATION_DAILY } from "@/lib/types";
 import { Eyebrow, H2, WRAP } from "@/components/marketing/Marketing";
 
 const settings = DEFAULT_APP_SETTINGS;
@@ -88,22 +89,31 @@ const FACTS = [
   { num: 7, unit: "", label: "Launch countries, each with local emergency numbers" },
 ];
 
-// TODO(client): confirm included ID checks per plan; "X" is a placeholder.
-const ID_CHECKS_PLACEHOLDER = "X";
-
 const PLANS = [
-  { id: "core", label: "Core", price: settings.core_price_gbp, lines: 1, idChecks: ID_CHECKS_PLACEHOLDER, note: "For occasional solo appointments", cta: "Choose Core" },
-  { id: "pro", label: "Pro", price: settings.pro_price_gbp, lines: 2, idChecks: ID_CHECKS_PLACEHOLDER, note: "For busy weeks and separate work lines", featured: true, cta: "Choose Pro" },
-  { id: "elite", label: "Elite", price: settings.elite_price_gbp, lines: 5, idChecks: ID_CHECKS_PLACEHOLDER, note: "For high-volume and multi-brand work", cta: "Choose Elite" },
   {
-    id: "agency",
-    label: "Teams & agencies",
+    ...PLAN_ALLOWANCES.core,
+    price: settings.core_price_gbp,
+    note: "For occasional solo appointments",
+    cta: "Choose Core",
+  },
+  {
+    ...PLAN_ALLOWANCES.pro,
+    price: settings.pro_price_gbp,
+    note: "For busy weeks and separate work lines",
+    featured: true,
+    cta: "Choose Pro",
+  },
+  {
+    ...PLAN_ALLOWANCES.elite,
+    price: settings.elite_price_gbp,
+    note: "For high-volume and multi-brand work",
+    cta: "Choose Elite",
+  },
+  {
+    ...PLAN_ALLOWANCES.agency,
     price: settings.agency_seat_price_gbp,
-    unit: "/seat / month",
-    lines: 1,
-    perSeat: true,
-    idChecks: ID_CHECKS_PLACEHOLDER,
-    note: "Per seat, from 5 seats. Admins manage seats, never staff sessions.",
+    unit: "/seat/mo",
+    note: "Per seat, min 5 seats. Admins manage seats, never staff sessions.",
     cta: "Set up a team",
   },
 ];
@@ -201,9 +211,8 @@ function Facts() {
           {FACTS.map((f, i) => (
             <div
               key={f.label}
-              className={`mk-reveal py-8 sm:py-12 px-1 sm:px-8 ${i % 2 ? "pl-5 border-l border-slate-200" : ""} ${
-                i > 0 ? "lg:border-l lg:border-slate-200 lg:pl-8" : "lg:pl-0"
-              } ${i > 1 ? "border-t lg:border-t-0 border-slate-200" : ""}`}
+              className={`mk-reveal py-8 sm:py-12 px-1 sm:px-8 ${i % 2 ? "pl-5 border-l border-slate-200" : ""} ${i > 0 ? "lg:border-l lg:border-slate-200 lg:pl-8" : "lg:pl-0"
+                } ${i > 1 ? "border-t lg:border-t-0 border-slate-200" : ""}`}
             >
               <dt className="sr-only">{f.label}</dt>
               <dd className="text-[clamp(2.5rem,6vw,4.5rem)] font-semibold tracking-[-0.04em] leading-none text-[#0B2545] tabular-nums">
@@ -369,9 +378,8 @@ function Bento({ className = "", title, body, children, dark = false, wide = fal
   return (
     <li
       data-fx={wide ? "soft" : ""}
-      className={`mk-reveal relative flex flex-col rounded-[28px] overflow-hidden border ${
-        dark ? "bg-[#07182E] border-white/10 text-white" : "bg-white border-slate-200/80"
-      } ${className}`}
+      className={`mk-reveal relative flex flex-col rounded-[28px] overflow-hidden border ${dark ? "bg-[#07182E] border-white/10 text-white" : "bg-white border-slate-200/80"
+        } ${className}`}
     >
       <div aria-hidden="true" className="flex-1 min-h-[180px] flex items-center justify-center p-6 sm:p-8">
         {children}
@@ -556,9 +564,8 @@ function Pricing() {
             <li
               key={p.id}
               data-fx="soft"
-              className={`mk-reveal relative flex flex-col rounded-[32px] p-7 sm:p-8 border ${
-                p.featured ? "navy-gradient text-white border-transparent xl:-my-4 xl:py-12" : "bg-white border-slate-200/80"
-              }`}
+              className={`mk-reveal relative flex flex-col rounded-[32px] p-7 sm:p-8 border ${p.featured ? "navy-gradient text-white border-transparent xl:-my-4 xl:py-12" : "bg-white border-slate-200/80"
+                }`}
             >
               {p.featured && (
                 <span className="absolute top-7 right-7 px-3 py-1 rounded-full bg-[#00E08C] text-[#07182E] text-[11px] font-bold">Recommended</span>
@@ -567,18 +574,26 @@ function Pricing() {
               <p className={`mt-1 text-sm ${p.featured ? "text-slate-300" : "text-slate-500"}`}>{p.note}</p>
               <p className="mt-8 flex items-baseline gap-1">
                 <span className={`text-6xl font-semibold tracking-[-0.04em] ${p.featured ? "" : "text-[#0B2545]"}`}>£{p.price}</span>
-                <span className={p.featured ? "text-slate-400" : "text-slate-500"}>{p.unit || "/month"}</span>
+                <span className={p.featured ? "text-slate-400" : "text-slate-500"}>{p.unit || "/mo"}</span>
+              </p>
+              <p className={`mt-1.5 text-xs font-mono font-semibold ${p.featured ? "text-[#00E08C]" : "text-emerald-700"}`}>
+                {p.dailyLabel}
+                {p.perSeat ? ` · min ${p.minSeats} seats` : ""}
               </p>
               <div className="mt-5 flex flex-wrap gap-1.5 sm:gap-2">
                 {[
-                  [PhoneOff, `${p.lines} masked ${p.lines === 1 ? "number" : "numbers"}`],
-                  [ScanFace, `${p.idChecks} ID checks`],
+                  [
+                    PhoneOff,
+                    `${p.maskedNumbers} masked ${p.maskedNumbers === 1 ? "number" : "numbers"}${p.perSeat ? "/seat" : ""}`,
+                  ],
+                  [ScanFace, `${p.idChecks} ID checks${p.perSeat ? "/seat" : ""}`],
+                  [Phone, `${p.callMins} call mins${p.perSeat ? "/seat" : ""}`],
+                  [MessageSquare, `${p.texts} texts${p.perSeat ? "/seat" : ""}`],
                 ].map(([Icon, text]) => (
                   <p
                     key={text}
-                    className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap ${
-                      p.featured ? "bg-white/10 text-white" : "bg-[#F8F7F5] text-[#0B2545]"
-                    }`}
+                    className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap ${p.featured ? "bg-white/10 text-white" : "bg-[#F8F7F5] text-[#0B2545]"
+                      }`}
                   >
                     <Icon className={`fx-icon w-4 h-4 ${p.featured ? "text-[#00E08C]" : "text-emerald-600"}`} />
                     {text}
@@ -595,11 +610,10 @@ function Pricing() {
               </ul>
               <Link
                 href={`/signup?plan=${p.id}`}
-                className={`cs-press group mt-10 h-14 rounded-full flex items-center justify-center gap-2 text-base font-semibold ${
-                  p.featured
+                className={`cs-press group mt-10 h-14 rounded-full flex items-center justify-center gap-2 text-base font-semibold ${p.featured
                     ? "bg-[#00E08C] hover:bg-[#33E8A3] text-[#07182E]"
                     : "bg-[#0B2545] hover:bg-[#123461] text-white"
-                }`}
+                  }`}
               >
                 {p.cta}
                 <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
@@ -629,12 +643,16 @@ function Pricing() {
             <Moon className="fx-icon w-5 h-5 text-emerald-700" />
             <h3 className="mt-4 text-lg font-semibold text-[#0B2545]">Hibernation Mode</h3>
             <p className="mt-1 text-sm text-slate-600">
-              Taking a break? Keep your numbers, vault and unused checks from £{settings.hibernation_1_price_gbp}/month (1 number), £
-              {settings.hibernation_2_price_gbp} (2) or £{settings.hibernation_5_price_gbp} (5).
+              Taking a break? Keep your numbers, vault and unused checks:
+            </p>
+            <p className="mt-2.5 text-sm font-semibold text-[#0B2545] leading-relaxed">
+              £{settings.hibernation_1_price_gbp} ({HIBERNATION_DAILY[1]}, 1 number) · £{settings.hibernation_2_price_gbp} ({HIBERNATION_DAILY[2]}, 2 numbers) · £{settings.hibernation_5_price_gbp} ({HIBERNATION_DAILY[5]}, 5 numbers)
             </p>
           </li>
         </ul>
-        <p className="mt-8 text-center text-sm text-slate-500">Prices in GBP. Local-currency pricing is applied at checkout in each launch country.</p>
+        <p className="mt-8 text-center text-sm text-slate-500">
+          All subscription, top-up and Hibernation prices are in GBP and tax exclusive. Local-currency pricing and applicable taxes are calculated at Paddle checkout.
+        </p>
       </div>
     </section>
   );

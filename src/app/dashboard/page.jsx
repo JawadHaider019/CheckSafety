@@ -34,7 +34,7 @@ import { useToast } from "@/components/ui/ToastProvider";
 import { AppHeader, SectionLabel, Sheet, SheetHeader } from "@/components/ui/AppShell";
 import { buildVerifyUrl } from "@/lib/domains";
 import { HibernationModal } from "@/components/modals/HibernationModal";
-import { DEFAULT_APP_SETTINGS } from "@/lib/types";
+import { DEFAULT_APP_SETTINGS, PLAN_ALLOWANCES } from "@/lib/types";
 import { COUNTRY_LIST, SUPPORTED_COUNTRIES, COUNTRY_FLAGS } from "@/lib/countries";
 import { useClientValue } from "@/lib/useClientSnapshot";
 import { RequireAuth } from "@/components/ui/RequireAuth";
@@ -54,10 +54,10 @@ const ACCOUNT = { plan: "pro", isAgencyAdmin: true };
 const MIN_TEAM_SEATS = 5;
 
 const PLAN_OPTIONS = [
-  { id: "core", label: "Core", lines: 1, priceKey: "core_price_gbp" },
-  { id: "pro", label: "Pro", lines: 2, priceKey: "pro_price_gbp" },
-  { id: "elite", label: "Elite", lines: 5, priceKey: "elite_price_gbp" },
-  { id: "agency", label: "Team", lines: 1, priceKey: "agency_seat_price_gbp", perSeat: true },
+  { ...PLAN_ALLOWANCES.core, lines: PLAN_ALLOWANCES.core.maskedNumbers },
+  { ...PLAN_ALLOWANCES.pro, lines: PLAN_ALLOWANCES.pro.maskedNumbers },
+  { ...PLAN_ALLOWANCES.elite, lines: PLAN_ALLOWANCES.elite.maskedNumbers },
+  { ...PLAN_ALLOWANCES.agency, label: "Team", lines: PLAN_ALLOWANCES.agency.maskedNumbers },
 ];
 const planById = (id) => PLAN_OPTIONS.find((p) => p.id === id);
 const GRACE_WINDOW_SECS = 300;
@@ -1775,10 +1775,11 @@ function WorkerDashboard() {
                     <span className="block text-sm font-bold">{p.label}</span>
                     <span className={`block text-xs font-mono mt-0.5 ${planChoice === p.id ? "text-slate-300" : "text-slate-500"}`}>
                       £{settings[p.priceKey]}
-                      {p.perSeat ? "/seat" : "/mo"}
+                      {p.perSeat ? "/seat/mo" : "/mo"} · {p.dailyLabel}
                     </span>
-                    <span className={`block text-[11px] mt-1 ${planChoice === p.id ? "text-slate-300" : "text-slate-500"}`}>
-                      {p.perSeat ? "1 masked line per seat" : `${p.lines} masked ${p.lines === 1 ? "line" : "lines"}`}
+                    <span className={`block text-[11px] mt-1 leading-snug ${planChoice === p.id ? "text-slate-300" : "text-slate-500"}`}>
+                      {p.maskedNumbers} {p.maskedNumbers === 1 ? "number" : "numbers"}
+                      {p.perSeat ? "/seat" : ""} · {p.idChecks} ID checks{p.perSeat ? "/seat" : ""} · {p.callMins} mins · {p.texts} texts
                     </span>
                     {p.id === currentPlan && (
                       <span
@@ -1828,7 +1829,7 @@ function WorkerDashboard() {
               </div>
               <p className="text-xs text-slate-500 mb-5 leading-relaxed">
                 {choice.perSeat ? `Minimum ${MIN_TEAM_SEATS} seats. ` : ""}
-                The change applies from today and is prorated on your saved card through Paddle.
+                Prices are tax exclusive. The change applies from today and is prorated on your saved card through Paddle.
               </p>
               <button
                 type="button"

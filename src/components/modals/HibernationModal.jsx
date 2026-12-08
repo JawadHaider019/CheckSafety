@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { AlertTriangle, Check, Loader2, Moon, Phone, ShieldCheck, Coins } from "lucide-react";
 import { Sheet, SheetHeader } from "@/components/ui/AppShell";
+import { HIBERNATION_DAILY } from "@/lib/types";
 
 export function HibernationModal({ open, onClose, proxyNumbers = [], settings = {}, onConfirmHibernation }) {
   const activeNumbers = useMemo(() => proxyNumbers.filter((n) => n.Status !== "RELEASED"), [proxyNumbers]);
@@ -107,9 +108,14 @@ export function HibernationModal({ open, onClose, proxyNumbers = [], settings = 
                     Keep {opt.count} {opt.count === 1 ? "number" : "numbers"}
                   </span>
                 </span>
-                <span className="text-sm font-extrabold tabular-nums">
-                  £{opt.price}
-                  <span className={`text-xs font-medium ${isSelected ? "text-slate-300" : "text-slate-400"}`}>/mo</span>
+                <span className="text-right">
+                  <span className="block text-sm font-extrabold tabular-nums">
+                    £{opt.price}
+                    <span className={`text-xs font-medium ${isSelected ? "text-slate-300" : "text-slate-400"}`}>/mo</span>
+                  </span>
+                  <span className={`block text-[10px] font-mono ${isSelected ? "text-[#00E08C]" : "text-emerald-700"}`}>
+                    {HIBERNATION_DAILY[opt.count]} · tax excl.
+                  </span>
                 </span>
               </button>
             );
